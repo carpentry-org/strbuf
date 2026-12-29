@@ -23,6 +23,9 @@ allocates a new string on every call.
     (println* &(StringBuf.str &sb))))
 ```
 
+A buffer holds at most 2 GB (2,147,483,647 bytes): a program that appends more,
+or runs out of memory, stops with a message on stderr.
+
 ## Ownership
 
 Buffers follow Carp's memory model like any other value. An owned `StringBuf`

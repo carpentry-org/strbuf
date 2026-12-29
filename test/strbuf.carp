@@ -9,6 +9,16 @@
 
 (deftype Holder [buf StringBuf])
 
+(register new-cap (Fn [Int Long] Int) "strbuf_new_cap")
+
+; claims 2^63 bytes (2^31 on 32-bit systems) and has no data
+(deftemplate huge-bytes
+             (Fn [] (Array Byte))
+             "Array $NAME()"
+             "$DECL { return (Array){.len = SIZE_MAX / 2 + 1}; }")
+
+(defn append-huge [] (StringBuf.append-bytes &(StringBuf.create) &(huge-bytes)))
+
 (deftest test
   (assert-equal test
     "hello"
@@ -176,6 +186,23 @@
     "hello"
     &(StringBuf.prn &(build "hello"))
     "prn shows the buffer contents")
+
+  (assert-equal test
+    &[256 514 2147483646 Int.MAX Int.MAX Int.MAX -1 -1]
+    &[(new-cap 0 1l)
+      (new-cap 256 1l)
+      (new-cap 1073741822 1l)
+      (new-cap 1073741823 1l)
+      (new-cap 1073741824 1l)
+      (new-cap (Int.dec Int.MAX) 1l)
+      (new-cap Int.MAX 1l)
+      (new-cap 0 (Long.inc (Long.from-int Int.MAX)))]
+    "capacity doubles up to Int.MAX, and is -1 beyond it")
+
+  (assert-signal test
+                 System.signal-abort
+                 append-huge
+                 "appending past Int.MAX bytes aborts")
 
   ; Ownership: the compiler deletes buffers for us, in every position
   (assert-equal test

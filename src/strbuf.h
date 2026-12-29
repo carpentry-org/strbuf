@@ -3,6 +3,8 @@
 
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <limits.h>
 #include <inttypes.h>
 
 #define STRBUF_DEFAULT_CAP 256
@@ -13,19 +15,37 @@ typedef struct {
   int cap;
 } StringBuf;
 
+static void strbuf_fail(const char* reason) {
+  fprintf(stderr, "StringBuf: %s\n", reason);
+  abort();
+}
+
+static void* strbuf_checked(void* data) {
+  if (!data) strbuf_fail("out of memory");
+  return data;
+}
+
+/* The capacity for `extra` bytes after `len`, or -1 if they don't fit */
+static int strbuf_new_cap(int len, size_t extra) {
+  if (extra > (size_t)(INT_MAX - len)) return -1;
+  size_t new_cap = (len + extra) * 2;
+  if (new_cap < STRBUF_DEFAULT_CAP) return STRBUF_DEFAULT_CAP;
+  return new_cap > INT_MAX ? INT_MAX : (int)new_cap;
+}
+
 /* Ensure at least `extra` bytes of free space */
-static void strbuf_grow(StringBuf* sb, int extra) {
-  if (sb->len + extra > sb->cap) {
-    int new_cap = (sb->len + extra) * 2;
-    if (new_cap < STRBUF_DEFAULT_CAP) new_cap = STRBUF_DEFAULT_CAP;
-    sb->data = CARP_REALLOC(sb->data, new_cap);
+static void strbuf_grow(StringBuf* sb, size_t extra) {
+  if (extra > (size_t)(sb->cap - sb->len)) {
+    int new_cap = strbuf_new_cap(sb->len, extra);
+    if (new_cap < 0) strbuf_fail("a buffer holds at most 2147483647 bytes");
+    sb->data = strbuf_checked(CARP_REALLOC(sb->data, new_cap));
     sb->cap = new_cap;
   }
 }
 
 StringBuf StringBuf_create() {
   StringBuf sb;
-  sb.data = CARP_MALLOC(STRBUF_DEFAULT_CAP);
+  sb.data = strbuf_checked(CARP_MALLOC(STRBUF_DEFAULT_CAP));
   sb.len = 0;
   sb.cap = STRBUF_DEFAULT_CAP;
   return sb;
@@ -33,14 +53,14 @@ StringBuf StringBuf_create() {
 
 StringBuf StringBuf_with_MINUS_capacity(int cap) {
   StringBuf sb;
-  sb.data = CARP_MALLOC(cap > 0 ? cap : STRBUF_DEFAULT_CAP);
+  sb.data = strbuf_checked(CARP_MALLOC(cap > 0 ? cap : STRBUF_DEFAULT_CAP));
   sb.len = 0;
   sb.cap = cap > 0 ? cap : STRBUF_DEFAULT_CAP;
   return sb;
 }
 
 void StringBuf_append_MINUS_str(StringBuf* sb, String* s) {
-  int slen = strlen(*s);
+  size_t slen = strlen(*s);
   strbuf_grow(sb, slen);
   memcpy(sb->data + sb->len, *s, slen);
   sb->len += slen;
@@ -114,7 +134,7 @@ int StringBuf_length(StringBuf* sb) {
 /* Returns an owned String, consuming the buffer contents.
    The StringBuf is reset to empty but keeps its allocation. */
 String StringBuf_to_MINUS_string(StringBuf* sb) {
-  String s = CARP_MALLOC(sb->len + 1);
+  String s = strbuf_checked(CARP_MALLOC((size_t)sb->len + 1));
   memcpy(s, sb->data, sb->len);
   s[sb->len] = '\0';
   sb->len = 0;
@@ -123,7 +143,7 @@ String StringBuf_to_MINUS_string(StringBuf* sb) {
 
 /* Returns a copy as String without modifying the buffer. */
 String StringBuf_str(StringBuf* sb) {
-  String s = CARP_MALLOC(sb->len + 1);
+  String s = strbuf_checked(CARP_MALLOC((size_t)sb->len + 1));
   memcpy(s, sb->data, sb->len);
   s[sb->len] = '\0';
   return s;
@@ -149,7 +169,7 @@ StringBuf StringBuf_copy(StringBuf* sb) {
   StringBuf c;
   c.cap = sb->cap;
   c.len = sb->len;
-  c.data = CARP_MALLOC(c.cap);
+  c.data = strbuf_checked(CARP_MALLOC(c.cap));
   memcpy(c.data, sb->data, c.len);
   return c;
 }
