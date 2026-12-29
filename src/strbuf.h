@@ -15,7 +15,7 @@ typedef struct {
   int cap;
 } StringBuf;
 
-static void strbuf_fail(const char* reason) {
+__attribute__((noreturn)) static void strbuf_fail(const char* reason) {
   fprintf(stderr, "StringBuf: %s\n", reason);
   abort();
 }
